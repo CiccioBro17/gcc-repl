@@ -25,11 +25,94 @@ std::size_t count_lines(const std::string& text) {
     return lines;
 }
 
+bool starts_with(std::string_view text, std::string_view prefix) {
+    return text.substr(0, prefix.size()) == prefix;
+}
+
+/// Heuristic: does this submission define a top-level entity (function,
+/// namespace, ...) that must live outside main()?
+bool looks_like_definition(std::string_view text) {
+    const std::string_view trimmed = trim(text);
+    if (trimmed.empty() || trimmed.back() != '}') {
+        return false;
+    }
+
+    int parens = 0;
+    char quote = '\0';
+    std::size_t brace = std::string_view::npos;
+    for (std::size_t i = 0; i < trimmed.size(); ++i) {
+        const char c = trimmed[i];
+        if (quote != '\0') {
+            if (c == '\\') {
+                ++i;
+            } else if (c == quote) {
+                quote = '\0';
+            }
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            quote = c;
+        } else if (c == '(') {
+            ++parens;
+        } else if (c == ')') {
+            --parens;
+        } else if (c == '{' && parens == 0) {
+            brace = i;
+            break;
+        }
+    }
+    if (brace == std::string_view::npos) {
+        return false;
+    }
+
+    const std::string_view header = trim(trimmed.substr(0, brace));
+    if (header.empty()) {
+        return false;
+    }
+    if (header.back() != ')' && !starts_with(header, "namespace ")) {
+        return false;
+    }
+
+    // A prototype, initialiser or assignment in the header means this is not
+    // a definition (e.g. a lambda assigned to a variable).
+    int depth = 0;
+    for (const char c : header) {
+        if (c == '(') {
+            ++depth;
+        } else if (c == ')') {
+            --depth;
+        } else if (depth == 0 && (c == ';' || c == '=')) {
+            return false;
+        }
+    }
+
+    const std::string_view keyword = header.substr(0, header.find_first_of(" \t("));
+    static constexpr std::string_view kControl[] = {
+        "if", "for", "while", "switch", "else", "do", "try", "catch", "return",
+    };
+    for (const std::string_view control : kControl) {
+        if (keyword == control) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void append_line(std::string& target, std::string_view line) {
+    target.append(line).push_back('\n');
+}
+
 }  // namespace
 
 Session::Session(const LanguageSpec& spec) : spec_(&spec) {}
 
 void Session::append(const std::string& text) {
+    if (looks_like_definition(text)) {
+        append_line(prologue_, text);
+        ++submissions_;
+        return;
+    }
+
     std::istringstream lines{text};
     std::string line;
     while (std::getline(lines, line)) {
@@ -38,9 +121,9 @@ void Session::append(const std::string& text) {
             continue;
         }
         if (trimmed.front() == '#') {
-            prologue_.append(line).push_back('\n');
+            append_line(prologue_, line);
         } else {
-            body_.append(line).push_back('\n');
+            append_line(body_, line);
         }
     }
     ++submissions_;

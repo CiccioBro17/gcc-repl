@@ -32,6 +32,10 @@ private:
     void show_status() const;
     bool handle_command(const Command& command);
 
+    /// Append one complete submission to the session and compile/run it.
+    /// A submission that fails to compile is rolled back.
+    void submit(const std::string& text);
+
     /// Create and select a session for the given language.
     bool select_language(std::string_view id, bool announce = true);
 

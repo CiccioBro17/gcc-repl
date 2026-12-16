@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "compiler/compiler.h"
+#include "repl/input.h"
 #include "util/temp_dir.h"
 
 namespace grepl {
@@ -59,39 +60,65 @@ int Repl::run() {
     }
 
     std::string line;
+    std::string pending;
     while (true) {
-        out_ << prompt() << std::flush;
+        out_ << (pending.empty() ? prompt() : std::string{"... "}) << std::flush;
         if (!std::getline(in_, line)) {
             out_ << "\n";
+            if (!pending.empty()) {
+                submit(pending);
+            }
             break;
         }
         const std::string trimmed = trim_copy(line);
-        if (trimmed.empty()) {
-            continue;
-        }
 
-        history_.push_back(trimmed);
-
-        if (const auto command = parse_command(trimmed)) {
-            if (!handle_command(*command)) {
-                break;
+        if (pending.empty()) {
+            if (trimmed.empty()) {
+                continue;
             }
-            continue;
+            history_.push_back(trimmed);
+            if (const auto command = parse_command(trimmed)) {
+                if (!handle_command(*command)) {
+                    break;
+                }
+                continue;
+            }
+            if (current_session() == nullptr) {
+                err_ << "No language selected. Use :lang <id> to choose one.\n";
+                continue;
+            }
+            pending = line;
+        } else {
+            if (trimmed.empty()) {
+                // A blank line forces the pending input to be submitted.
+                submit(pending);
+                pending.clear();
+                continue;
+            }
+            pending += '\n';
+            pending += line;
         }
 
-        Session* session = current_session();
-        if (session == nullptr) {
-            err_ << "No language selected. Use :lang <id> to choose one.\n";
-            continue;
-        }
-        const Session::Checkpoint checkpoint = session->checkpoint();
-        session->append(trimmed);
-        if (!run_session(/*execute=*/true)) {
-            session->restore(checkpoint);
-            err_ << "Submission discarded; the session source is unchanged.\n";
+        if (!needs_continuation(pending)) {
+            submit(pending);
+            pending.clear();
         }
     }
     return 0;
+}
+
+void Repl::submit(const std::string& text) {
+    Session* session = current_session();
+    if (session == nullptr) {
+        err_ << "No language selected. Use :lang <id> to choose one.\n";
+        return;
+    }
+    const Session::Checkpoint checkpoint = session->checkpoint();
+    session->append(text);
+    if (!run_session(/*execute=*/true)) {
+        session->restore(checkpoint);
+        err_ << "Submission discarded; the session source is unchanged.\n";
+    }
 }
 
 void Repl::show_help() const {
