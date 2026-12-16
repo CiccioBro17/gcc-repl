@@ -21,6 +21,7 @@ add_library(gcc_repl_core STATIC
   src/compiler/compiler.cpp
   src/session/session.cpp
   src/repl/command.cpp
+  src/repl/highlighter.cpp
   src/repl/input.cpp
   src/repl/line_buffer.cpp
   src/repl/line_editor.cpp

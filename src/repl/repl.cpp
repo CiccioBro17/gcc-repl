@@ -63,7 +63,14 @@ int Repl::run() {
     std::string pending;
     while (true) {
         const std::string current_prompt = pending.empty() ? prompt() : std::string{"... "};
-        const LineEditor::Read read = editor_.read_line(current_prompt, history_);
+        HighlightLanguage highlight = HighlightLanguage::None;
+        if (current_language_ == "c") {
+            highlight = HighlightLanguage::C;
+        } else if (current_language_ == "cpp") {
+            highlight = HighlightLanguage::Cpp;
+        }
+        const LineEditor::Read read =
+            editor_.read_line(current_prompt, history_, highlight);
 
         if (read.status == LineEditor::Read::Status::EndOfFile) {
             out_ << "\n";

@@ -53,7 +53,9 @@ class Terminal:
     def __init__(self, binary):
         self.work = tempfile.mkdtemp(prefix="gcc-repl-edit-")
         self.master, slave = pty.openpty()
-        env = dict(os.environ, TMPDIR=self.work)
+        # Syntax highlighting is covered by highlighting_pty.py; disable it
+        # here so raw-output assertions stay independent of ANSI color codes.
+        env = dict(os.environ, TMPDIR=self.work, NO_COLOR="1")
         self.proc = subprocess.Popen(
             [binary], stdin=slave, stdout=slave, stderr=slave, close_fds=True, env=env
         )

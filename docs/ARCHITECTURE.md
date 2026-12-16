@@ -159,6 +159,16 @@ with the next physical line, so one Up press recalls the whole submission while
 still allowing per-line editing. Recalling keeps the current unfinished line as
 a draft until Down returns to the newest position.
 
+Syntax highlighting (`src/repl/highlighter.*`) is a stateless per-line lexer
+separate from `LineBuffer`. It emits sorted token spans for C/C++ keywords,
+builtin types, strings, characters, comments, preprocessor lines, numbers, and
+operators; REPL commands and unknown languages are left plain. `LineEditor`
+renders the spans with ANSI SGR codes only when interactive and color is
+enabled (`NO_COLOR` unset and `TERM` not `dumb`). Color sequences are emitted
+around the original bytes, so the buffer and cursor arithmetic are unchanged.
+Because each physical line is highlighted independently, block comments or
+strings spanning lines are only styled per line.
+
 Known limits of the custom editor: cursor arithmetic assumes every byte is one
 terminal column, so editing is approximate on very long wrapped lines and with
 double-width characters; history is still in-memory only; Windows uses the

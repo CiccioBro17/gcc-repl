@@ -72,6 +72,12 @@ input and Ctrl+D ends the session. History skips empty inputs and consecutive
 duplicates. When input is piped the REPL falls back to plain line input, so
 scripts keep working. No external line-editing library is required.
 
+On the same interactive terminal, C and C++ input is syntax-highlighted while
+typing: keywords, builtin types, strings/chars, comments, preprocessor lines,
+numbers, and operators. Highlighting is a line-local lexer, never changes the
+submitted text, and is disabled for non-terminals, `TERM=dumb`, or when
+`NO_COLOR` is set.
+
 ## Supported languages
 
 | Language | Compiler | Status |
