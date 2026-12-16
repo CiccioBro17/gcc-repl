@@ -1,6 +1,8 @@
 #include <iostream>
 
+#include "repl/repl.h"
+
 int main() {
-    std::cout << "gcc-repl 0.1.0\n";
-    return 0;
+    grepl::Repl repl(std::cin, std::cout, std::cerr);
+    return repl.run();
 }

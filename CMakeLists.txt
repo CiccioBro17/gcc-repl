@@ -13,5 +13,13 @@ if(GCC_REPL_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
+add_library(gcc_repl_core STATIC
+  src/repl/command.cpp
+  src/repl/repl.cpp
+)
+target_include_directories(gcc_repl_core PUBLIC src)
+target_compile_options(gcc_repl_core PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(gcc-repl src/main.cpp)
+target_link_libraries(gcc-repl PRIVATE gcc_repl_core)
 target_compile_options(gcc-repl PRIVATE -Wall -Wextra -Wpedantic)
