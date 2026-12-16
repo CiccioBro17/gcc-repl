@@ -39,6 +39,6 @@ CompileOutcome compile_source(const LanguageSpec& spec,
 /// Execute a compiled binary, capturing stdout and stderr.
 RunOutcome run_binary(const std::filesystem::path& executable_path,
                       const std::filesystem::path& working_directory,
-                      std::chrono::milliseconds timeout = std::chrono::seconds(10));
+                      std::chrono::milliseconds timeout = std::chrono::seconds(5));
 
 }  // namespace grepl

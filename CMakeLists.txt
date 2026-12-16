@@ -29,3 +29,8 @@ target_compile_options(gcc_repl_core PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(gcc-repl src/main.cpp)
 target_link_libraries(gcc-repl PRIVATE gcc_repl_core)
 target_compile_options(gcc-repl PRIVATE -Wall -Wextra -Wpedantic)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_subdirectory(tests)
+endif()
