@@ -62,6 +62,16 @@ Anything else is source code for the current language. Multi-line input is
 detected automatically (continuation prompt `... `); a blank line forces
 submission. A submission that fails to compile is rolled back.
 
+## Line editing
+
+On an interactive terminal the prompt is editable: Up/Down browse history
+(including whole multiline submissions), Left/Right and Home/End move the
+cursor, Backspace/Delete remove characters, Ctrl+A/E jump to the start/end,
+Ctrl+U/K/W delete text, Ctrl+L clears the screen, Ctrl+C cancels the current
+input and Ctrl+D ends the session. History skips empty inputs and consecutive
+duplicates. When input is piped the REPL falls back to plain line input, so
+scripts keep working. No external line-editing library is required.
+
 ## Supported languages
 
 | Language | Compiler | Status |
