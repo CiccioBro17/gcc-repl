@@ -2,10 +2,13 @@
 
 #include <cerrno>
 #include <cstddef>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <ostream>
 #include <string_view>
 
+#include "repl/highlighter.h"
 #include "util/terminal.h"
 
 #ifdef _WIN32
@@ -29,6 +32,14 @@ bool standard_streams_are_terminal(std::istream& in, std::ostream& out) {
     return &in == &std::cin && &out == &std::cout && ::isatty(STDIN_FILENO) == 1 &&
            ::isatty(STDOUT_FILENO) == 1;
 #endif
+}
+
+bool color_disabled_by_environment() {
+    if (std::getenv("NO_COLOR") != nullptr) {
+        return true;
+    }
+    const char* term = std::getenv("TERM");
+    return term != nullptr && std::strcmp(term, "dumb") == 0;
 }
 
 int utf8_extra_bytes(unsigned char lead) {
@@ -82,7 +93,10 @@ private:
 }  // namespace
 
 LineEditor::LineEditor(std::istream& in, std::ostream& out)
-    : in_(in), out_(out), interactive_(standard_streams_are_terminal(in, out)) {}
+    : in_(in),
+      out_(out),
+      interactive_(standard_streams_are_terminal(in, out)),
+      colors_enabled_(interactive_ && !color_disabled_by_environment()) {}
 
 void LineEditor::finish_submission() {
     pending_lines_.clear();
@@ -90,7 +104,9 @@ void LineEditor::finish_submission() {
 }
 
 LineEditor::Read LineEditor::read_line(const std::string& prompt,
-                                       const std::vector<std::string>& history) {
+                                       const std::vector<std::string>& history,
+                                       HighlightLanguage language) {
+    language_ = language;
     if (!interactive_) {
         return read_plain(prompt);
     }
@@ -334,7 +350,10 @@ int LineEditor::read_byte() {
 
 void LineEditor::redraw() {
     const std::string& text = buffer_.text();
-    out_ << '\r' << prompt_ << text << "\x1b[K";
+    const std::string rendered = render_highlighted(text, language_, colors_enabled_);
+    out_ << '\r' << prompt_ << rendered << "\x1b[K";
+    // ANSI color sequences occupy no columns, so cursor movement is based on
+    // the original buffer bytes, not the rendered string.
     const std::size_t tail = text.size() - buffer_.cursor();
     if (tail > 0) {
         out_ << "\x1b[" << tail << 'D';

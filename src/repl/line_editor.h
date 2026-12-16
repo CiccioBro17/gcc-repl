@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "repl/highlighter.h"
 #include "repl/line_buffer.h"
 
 namespace grepl {
@@ -33,8 +34,11 @@ public:
     bool interactive() const noexcept { return interactive_; }
 
     /// Read one physical line. `history` holds logical submissions, oldest
-    /// first; the newest entry is index `history.size() - 1`.
-    Read read_line(const std::string& prompt, const std::vector<std::string>& history);
+    /// first; the newest entry is index `history.size() - 1`. `language`
+    /// selects syntax highlighting for interactive redraws; it never changes
+    /// the text returned.
+    Read read_line(const std::string& prompt, const std::vector<std::string>& history,
+                   HighlightLanguage language = HighlightLanguage::None);
 
     /// Forget physical lines queued by a recalled multiline submission.
     void finish_submission();
@@ -53,6 +57,8 @@ private:
     std::istream& in_;
     std::ostream& out_;
     bool interactive_ = false;
+    bool colors_enabled_ = false;
+    HighlightLanguage language_ = HighlightLanguage::None;
     std::deque<std::string> pending_lines_;
     std::deque<std::string> recall_tail_;
     std::string prompt_;
