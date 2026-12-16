@@ -3,13 +3,16 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "compiler/compiler.h"
 #include "languages/language.h"
 #include "repl/command.h"
+#include "repl/highlighter.h"
 #include "repl/input.h"
 #include "repl/line_buffer.h"
 #include "session/session.h"
@@ -177,6 +180,144 @@ void test_line_buffer() {
     CHECK(buffer.cursor() == 1);
     CHECK(buffer.erase_after());  // removes the whole 'è'
     CHECK(buffer.text() == "a");
+}
+
+std::string strip_ansi(std::string_view text) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\x1b' && i + 1 < text.size() && text[i + 1] == '[') {
+            i += 2;
+            while (i < text.size() && !(text[i] >= '@' && text[i] <= '~')) {
+                ++i;
+            }
+            continue;
+        }
+        out.push_back(text[i]);
+    }
+    return out;
+}
+
+std::optional<grepl::TokenKind> kind_at(const std::vector<grepl::TokenSpan>& spans,
+                                        std::size_t offset) {
+    for (const auto& span : spans) {
+        if (offset >= span.offset && offset < span.offset + span.length) {
+            return span.kind;
+        }
+    }
+    return std::nullopt;
+}
+
+void test_syntax_highlighter() {
+    using grepl::HighlightLanguage;
+    using grepl::TokenKind;
+
+    // Empty spans for non-languages and REPL commands.
+    CHECK(grepl::highlight_line("int x = 1;", HighlightLanguage::None).empty());
+    CHECK(grepl::highlight_line("  :lang cpp", HighlightLanguage::Cpp).empty());
+
+    // Preprocessor directives are one span, including leading whitespace.
+    {
+        const auto spans = grepl::highlight_line("  #include <stdio.h>", HighlightLanguage::C);
+        CHECK(spans.size() == 1);
+        if (spans.size() == 1) {
+            CHECK(spans[0].offset == 0);
+            CHECK(spans[0].length == 20);
+            CHECK(spans[0].kind == TokenKind::Preprocessor);
+        }
+    }
+
+    // Types, keywords, numbers, operators, comments, and identifiers.
+    {
+        const std::string line = "int x = 42; // note";
+        const auto spans = grepl::highlight_line(line, HighlightLanguage::Cpp);
+        CHECK(kind_at(spans, 0) == TokenKind::Type);       // int
+        CHECK(!kind_at(spans, 4).has_value());             // x
+        CHECK(kind_at(spans, 6) == TokenKind::Operator);   // =
+        CHECK(kind_at(spans, 8) == TokenKind::Number);     // 42
+        CHECK(kind_at(spans, 10) == TokenKind::Operator);  // ;
+        CHECK(kind_at(spans, 12) == TokenKind::Comment);   // // note
+        CHECK(kind_at(spans, 18) == TokenKind::Comment);
+
+        // Spans are sorted, in bounds, non-overlapping, and reconstruct the line.
+        std::size_t position = 0;
+        for (const auto& span : spans) {
+            CHECK(span.offset >= position);
+            CHECK(span.length > 0);
+            CHECK(span.offset + span.length <= line.size());
+            position = span.offset + span.length;
+        }
+        CHECK(position <= line.size());
+    }
+
+    // Identifiers that merely contain a keyword stay plain.
+    {
+        const auto spans = grepl::highlight_line("int returned = 0;", HighlightLanguage::Cpp);
+        CHECK(kind_at(spans, 0) == TokenKind::Type);
+        CHECK(!kind_at(spans, 5).has_value());  // returned
+        CHECK(!kind_at(spans, 10).has_value());
+    }
+
+    // Strings and characters skip escapes and ignore comment markers inside.
+    {
+        const auto spans =
+            grepl::highlight_line("const char* s = \"/* not */ \\\"x\";", HighlightLanguage::C);
+        CHECK(kind_at(spans, 0) == TokenKind::Keyword);   // const
+        CHECK(kind_at(spans, 6) == TokenKind::Type);      // char
+        CHECK(kind_at(spans, 16) == TokenKind::String);   // "/* not */ \"x\"
+        CHECK(kind_at(spans, 31) == TokenKind::Operator); // ;
+        const auto chars = grepl::highlight_line("char c = '\\n';", HighlightLanguage::C);
+        CHECK(kind_at(chars, 9) == TokenKind::Char);
+    }
+
+    // Block comments (including an unterminated one) and line-local behavior.
+    {
+        const auto spans = grepl::highlight_line("/* fake */ int y;", HighlightLanguage::C);
+        CHECK(kind_at(spans, 0) == TokenKind::Comment);
+        CHECK(kind_at(spans, 9) == TokenKind::Comment);
+        CHECK(kind_at(spans, 11) == TokenKind::Type);  // int
+        const auto open = grepl::highlight_line("int x; /* still open", HighlightLanguage::C);
+        CHECK(kind_at(open, 7) == TokenKind::Comment);
+        CHECK(kind_at(open, 18) == TokenKind::Comment);
+    }
+
+    // C and C++ differ on C++-only keywords; C bool is not a keyword.
+    {
+        const auto cpp = grepl::highlight_line("class Widget { true; };", HighlightLanguage::Cpp);
+        CHECK(kind_at(cpp, 0) == TokenKind::Keyword);   // class
+        CHECK(!kind_at(cpp, 6).has_value());            // Widget
+        CHECK(kind_at(cpp, 15) == TokenKind::Keyword);  // true
+        const auto c = grepl::highlight_line("class Widget { true; };", HighlightLanguage::C);
+        CHECK(!kind_at(c, 0).has_value());              // class is plain in C
+        CHECK(!kind_at(c, 15).has_value());
+        const auto c_bool = grepl::highlight_line("bool flag = true;", HighlightLanguage::C);
+        CHECK(!kind_at(c_bool, 0).has_value());
+    }
+
+    // Numeric literal forms.
+    {
+        const auto spans =
+            grepl::highlight_line("auto n = 0xFFu + 1.5e-3f;", HighlightLanguage::Cpp);
+        CHECK(kind_at(spans, 0) == TokenKind::Keyword);  // auto
+        CHECK(kind_at(spans, 10) == TokenKind::Number);   // 0xFFu
+        CHECK(kind_at(spans, 15) == TokenKind::Operator); // +
+        CHECK(kind_at(spans, 17) == TokenKind::Number);   // 1.5e-3f
+    }
+
+    // Rendering: disabled returns input verbatim; enabled adds SGR codes and
+    // strips back to the exact original text.
+    {
+        const std::string line = "int x = 42; // note";
+        CHECK(grepl::render_highlighted(line, HighlightLanguage::Cpp, false) == line);
+        CHECK(grepl::render_highlighted(line, HighlightLanguage::None, true) == line);
+        const std::string colored =
+            grepl::render_highlighted(line, HighlightLanguage::Cpp, true);
+        CHECK(contains(colored, "\x1b[36mint\x1b[0m"));
+        CHECK(contains(colored, "\x1b[33m42\x1b[0m"));
+        CHECK(contains(colored, "\x1b[1;30m// note\x1b[0m"));
+        CHECK(strip_ansi(colored) == line);
+        CHECK(grepl::render_highlighted("  :history", HighlightLanguage::Cpp, true) ==
+              "  :history");
+    }
 }
 
 void test_session_build_program() {
@@ -452,6 +593,7 @@ int main() {
     test_command_parser();
     test_continuation_heuristic();
     test_line_buffer();
+    test_syntax_highlighter();
     test_session_build_program();
     test_session_checkpoint_and_reset();
     test_language_catalog();
