@@ -22,6 +22,7 @@ add_library(gcc_repl_core STATIC
   src/session/session.cpp
   src/repl/command.cpp
   src/repl/input.cpp
+  src/repl/line_buffer.cpp
   src/repl/repl.cpp
 )
 target_include_directories(gcc_repl_core PUBLIC src)

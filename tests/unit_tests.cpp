@@ -11,6 +11,7 @@
 #include "languages/language.h"
 #include "repl/command.h"
 #include "repl/input.h"
+#include "repl/line_buffer.h"
 #include "session/session.h"
 #include "util/process.h"
 #include "util/temp_dir.h"
@@ -90,6 +91,92 @@ void test_continuation_heuristic() {
     CHECK(grepl::needs_continuation("int x = (1 +"));
     CHECK(grepl::needs_continuation("#define X \\"));
     CHECK(!grepl::needs_continuation("std::cout << \"ok\" << std::endl;"));
+}
+
+void test_line_buffer() {
+    grepl::LineBuffer buffer;
+    CHECK(buffer.empty());
+    buffer.set_text("hello");
+    CHECK(buffer.text() == "hello");
+    CHECK(buffer.cursor() == 5);
+
+    // Cursor boundaries.
+    buffer.move_home();
+    CHECK(buffer.cursor() == 0);
+    CHECK(!buffer.move_left());
+    CHECK(buffer.move_right());
+    CHECK(buffer.cursor() == 1);
+    buffer.move_end();
+    CHECK(buffer.cursor() == 5);
+    CHECK(!buffer.move_right());
+
+    // Insertion in the middle: "Helo World" -> "Hello World".
+    buffer.set_text("Helo World");
+    for (int i = 0; i < 7; ++i) {
+        CHECK(buffer.move_left());
+    }
+    CHECK(buffer.cursor() == 3);
+    buffer.insert("l");
+    CHECK(buffer.text() == "Hello World");
+    CHECK(buffer.cursor() == 4);
+
+    // Backspace at the cursor and Delete after the cursor.
+    buffer.erase_before();
+    CHECK(buffer.text() == "Helo World");
+    CHECK(buffer.cursor() == 3);
+    buffer.erase_after();
+    CHECK(buffer.text() == "Hel World");
+    buffer.move_end();
+    CHECK(!buffer.erase_after());
+    buffer.move_home();
+    CHECK(!buffer.erase_before());
+
+    // Kill to start / kill to end.
+    buffer.set_text("int x = 42;");
+    for (int i = 0; i < 4; ++i) {
+        buffer.move_left();
+    }
+    CHECK(buffer.erase_to_end());
+    CHECK(buffer.text() == "int x =");
+    CHECK(buffer.cursor() == 7);
+    buffer.set_text("int y = 1; int z = 2;");
+    buffer.move_end();
+    CHECK(buffer.erase_to_start());
+    CHECK(buffer.empty());
+    CHECK(buffer.cursor() == 0);
+    CHECK(!buffer.erase_to_start());
+    CHECK(!buffer.erase_to_end());
+
+    // Delete previous word, including trailing whitespace first.
+    buffer.set_text("int ww = 5;");
+    CHECK(buffer.erase_word_before());
+    CHECK(buffer.text() == "int ww = ");
+    CHECK(buffer.cursor() == 9);
+    CHECK(buffer.erase_word_before());
+    CHECK(buffer.text() == "int ww ");
+    CHECK(buffer.cursor() == 7);
+    buffer.clear();
+    CHECK(buffer.empty());
+    CHECK(!buffer.erase_word_before());
+
+    // UTF-8: one code point moves and deletes as one unit.
+    buffer.set_text("a\xc3\xa8z");  // "aèz": 4 bytes
+    CHECK(buffer.cursor() == 4);
+    CHECK(buffer.move_left());
+    CHECK(buffer.cursor() == 3);
+    CHECK(buffer.move_left());
+    CHECK(buffer.cursor() == 1);
+    CHECK(buffer.move_right());
+    CHECK(buffer.cursor() == 3);
+    buffer.move_end();
+    CHECK(buffer.erase_before());
+    CHECK(buffer.text() == "a\xc3\xa8");  // 'z' removed
+    CHECK(buffer.cursor() == 3);
+    buffer.move_home();
+    CHECK(buffer.move_right());
+    CHECK(buffer.cursor() == 1);
+    CHECK(buffer.erase_after());  // removes the whole 'è'
+    CHECK(buffer.text() == "a");
 }
 
 void test_session_build_program() {
@@ -364,6 +451,7 @@ void test_cpp_compile_and_execute() {
 int main() {
     test_command_parser();
     test_continuation_heuristic();
+    test_line_buffer();
     test_session_build_program();
     test_session_checkpoint_and_reset();
     test_language_catalog();
