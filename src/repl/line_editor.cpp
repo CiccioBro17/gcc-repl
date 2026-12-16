@@ -6,6 +6,8 @@
 #include <ostream>
 #include <string_view>
 
+#include "util/terminal.h"
+
 #ifdef _WIN32
 // No raw-mode implementation on Windows yet: the editor falls back to plain
 // line input, which keeps the REPL fully usable.
@@ -18,8 +20,6 @@ namespace grepl {
 namespace {
 
 constexpr int kKeyBackspace = 127;
-constexpr char kClearScreen[] = "\x1b[2J\x1b[H";
-
 bool standard_streams_are_terminal(std::istream& in, std::ostream& out) {
 #ifdef _WIN32
     (void)in;
@@ -220,7 +220,7 @@ LineEditor::Read LineEditor::read_interactive(const std::string& prompt,
                 redraw();
                 break;
             case 12:  // Ctrl+L
-                out_ << kClearScreen;
+                (void)terminal::clear_screen(out_);
                 redraw();
                 break;
             case 14:  // Ctrl+N

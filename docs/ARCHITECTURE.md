@@ -143,7 +143,7 @@ those operations:
 | Up / Ctrl+P, Down / Ctrl+N | history navigation, restoring the unfinished draft |
 | Left/Right, Home/End, Ctrl+A/E/B/F | cursor movement |
 | Backspace, Delete, Ctrl+U, Ctrl+K, Ctrl+W | deletion |
-| Ctrl+L | clear screen and redraw the current line |
+| Ctrl+L | clear the screen via `terminal::clear_screen` and redraw the current line |
 | Ctrl+C | cancel the current input |
 | Ctrl+D | delete forward, or end the session on an empty line |
 
