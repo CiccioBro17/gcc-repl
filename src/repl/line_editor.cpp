@@ -1,0 +1,367 @@
+#include "repl/line_editor.h"
+
+#include <cerrno>
+#include <cstddef>
+#include <iostream>
+#include <ostream>
+#include <string_view>
+
+#ifdef _WIN32
+// No raw-mode implementation on Windows yet: the editor falls back to plain
+// line input, which keeps the REPL fully usable.
+#else
+#include <termios.h>
+#include <unistd.h>
+#endif
+
+namespace grepl {
+namespace {
+
+constexpr int kKeyBackspace = 127;
+constexpr char kClearScreen[] = "\x1b[2J\x1b[H";
+
+bool standard_streams_are_terminal(std::istream& in, std::ostream& out) {
+#ifdef _WIN32
+    (void)in;
+    (void)out;
+    return false;
+#else
+    return &in == &std::cin && &out == &std::cout && ::isatty(STDIN_FILENO) == 1 &&
+           ::isatty(STDOUT_FILENO) == 1;
+#endif
+}
+
+int utf8_extra_bytes(unsigned char lead) {
+    if (lead >= 0xC0 && lead <= 0xDF) {
+        return 1;
+    }
+    if (lead >= 0xE0 && lead <= 0xEF) {
+        return 2;
+    }
+    if (lead >= 0xF0 && lead <= 0xF7) {
+        return 3;
+    }
+    return 0;
+}
+
+#ifndef _WIN32
+/// Puts the terminal in raw-ish mode for the lifetime of the object and
+/// always restores the previous settings.
+class RawMode {
+public:
+    RawMode() {
+        if (::tcgetattr(STDIN_FILENO, &original_) != 0) {
+            return;
+        }
+        termios raw = original_;
+        raw.c_lflag &= static_cast<tcflag_t>(~(ICANON | ECHO | IEXTEN | ISIG));
+        raw.c_iflag &= static_cast<tcflag_t>(~(IXON | ICRNL | BRKINT | INPCK | ISTRIP));
+        raw.c_cc[VMIN] = 1;
+        raw.c_cc[VTIME] = 0;
+        // TCSANOW keeps keystrokes that arrived while the REPL was busy.
+        active_ = ::tcsetattr(STDIN_FILENO, TCSANOW, &raw) == 0;
+    }
+
+    ~RawMode() {
+        if (active_) {
+            ::tcsetattr(STDIN_FILENO, TCSANOW, &original_);
+        }
+    }
+
+    RawMode(const RawMode&) = delete;
+    RawMode& operator=(const RawMode&) = delete;
+
+    bool active() const noexcept { return active_; }
+
+private:
+    termios original_{};
+    bool active_ = false;
+};
+#endif
+
+}  // namespace
+
+LineEditor::LineEditor(std::istream& in, std::ostream& out)
+    : in_(in), out_(out), interactive_(standard_streams_are_terminal(in, out)) {}
+
+void LineEditor::finish_submission() {
+    pending_lines_.clear();
+    recall_tail_.clear();
+}
+
+LineEditor::Read LineEditor::read_line(const std::string& prompt,
+                                       const std::vector<std::string>& history) {
+    if (!interactive_) {
+        return read_plain(prompt);
+    }
+    return read_interactive(prompt, history);
+}
+
+LineEditor::Read LineEditor::read_plain(const std::string& prompt) {
+    out_ << prompt << std::flush;
+    std::string line;
+    if (!std::getline(in_, line)) {
+        return {Read::Status::EndOfFile, {}};
+    }
+    return {Read::Status::Line, std::move(line)};
+}
+
+LineEditor::Read LineEditor::read_interactive(const std::string& prompt,
+                                              const std::vector<std::string>& history) {
+    prompt_ = prompt;
+    recall_tail_.clear();
+
+    if (!pending_lines_.empty()) {
+        buffer_.set_text(std::move(pending_lines_.front()));
+        pending_lines_.pop_front();
+    } else {
+        buffer_.clear();
+    }
+
+#ifndef _WIN32
+    const RawMode raw;
+    if (!raw.active()) {
+        return read_plain(prompt);
+    }
+#else
+    return read_plain(prompt);
+#endif
+
+    out_ << prompt_ << std::flush;
+    redraw();
+
+    std::size_t history_index = history.size();
+    std::string draft;
+    bool draft_captured = false;
+
+    auto recall_previous = [&] {
+        if (history.empty()) {
+            return;
+        }
+        if (history_index == history.size() && !draft_captured) {
+            draft = buffer_.text();
+            draft_captured = true;
+        }
+        if (history_index == 0) {
+            return;
+        }
+        --history_index;
+        load_history_entry(history[history_index]);
+        redraw();
+    };
+
+    auto recall_next = [&] {
+        if (history_index >= history.size()) {
+            return;
+        }
+        ++history_index;
+        recall_tail_.clear();
+        if (history_index == history.size()) {
+            buffer_.set_text(draft);
+            draft_captured = false;
+        } else {
+            load_history_entry(history[history_index]);
+        }
+        redraw();
+    };
+
+    while (true) {
+        const int key = read_byte();
+        if (key < 0) {
+            return {Read::Status::EndOfFile, {}};
+        }
+
+        switch (key) {
+            case '\r':
+            case '\n': {
+                out_ << '\n' << std::flush;
+                if (!recall_tail_.empty()) {
+                    pending_lines_ = std::move(recall_tail_);
+                    recall_tail_.clear();
+                }
+                return {Read::Status::Line, buffer_.text()};
+            }
+            case 3:  // Ctrl+C
+                out_ << "^C\n" << std::flush;
+                return {Read::Status::Interrupted, {}};
+            case 4:  // Ctrl+D: EOF on an empty line, delete forward otherwise
+                if (buffer_.empty()) {
+                    return {Read::Status::EndOfFile, {}};
+                }
+                buffer_.erase_after();
+                redraw();
+                break;
+            case 1:  // Ctrl+A
+                buffer_.move_home();
+                redraw();
+                break;
+            case 5:  // Ctrl+E
+                buffer_.move_end();
+                redraw();
+                break;
+            case 2:  // Ctrl+B
+                buffer_.move_left();
+                redraw();
+                break;
+            case 6:  // Ctrl+F
+                buffer_.move_right();
+                redraw();
+                break;
+            case 11:  // Ctrl+K
+                buffer_.erase_to_end();
+                redraw();
+                break;
+            case 21:  // Ctrl+U
+                buffer_.erase_to_start();
+                redraw();
+                break;
+            case 23:  // Ctrl+W
+                buffer_.erase_word_before();
+                redraw();
+                break;
+            case 12:  // Ctrl+L
+                out_ << kClearScreen;
+                redraw();
+                break;
+            case 14:  // Ctrl+N
+                recall_next();
+                break;
+            case 16:  // Ctrl+P
+                recall_previous();
+                break;
+            case 8:
+            case kKeyBackspace:
+                if (buffer_.erase_before()) {
+                    redraw();
+                }
+                break;
+            case 27: {  // escape sequence
+                const int second = read_byte();
+                if (second < 0) {
+                    return {Read::Status::EndOfFile, {}};
+                }
+                if (second != '[') {
+                    break;
+                }
+                int third = read_byte();
+                if (third < 0) {
+                    return {Read::Status::EndOfFile, {}};
+                }
+                if (third >= '0' && third <= '9') {
+                    const int parameter = third;
+                    int final = read_byte();
+                    while (final >= 0 && (final < 0x40 || final > 0x7E)) {
+                        final = read_byte();
+                    }
+                    if (final == '~') {
+                        if (parameter == '3') {
+                            buffer_.erase_after();
+                            redraw();
+                        } else if (parameter == '1' || parameter == '7') {
+                            buffer_.move_home();
+                            redraw();
+                        } else if (parameter == '4' || parameter == '8') {
+                            buffer_.move_end();
+                            redraw();
+                        }
+                    }
+                    break;
+                }
+                switch (third) {
+                    case 'A':
+                        recall_previous();
+                        break;
+                    case 'B':
+                        recall_next();
+                        break;
+                    case 'C':
+                        buffer_.move_right();
+                        redraw();
+                        break;
+                    case 'D':
+                        buffer_.move_left();
+                        redraw();
+                        break;
+                    case 'H':
+                        buffer_.move_home();
+                        redraw();
+                        break;
+                    case 'F':
+                        buffer_.move_end();
+                        redraw();
+                        break;
+                    default:
+                        break;
+                }
+                break;
+            }
+            default:
+                if (key >= 32 && key != kKeyBackspace) {
+                    std::string bytes(1, static_cast<char>(key));
+                    const int extra = utf8_extra_bytes(static_cast<unsigned char>(key));
+                    for (int i = 0; i < extra; ++i) {
+                        const int next = read_byte();
+                        if (next < 0) {
+                            break;
+                        }
+                        bytes.push_back(static_cast<char>(next));
+                    }
+                    buffer_.insert(bytes);
+                    redraw();
+                }
+                break;
+        }
+    }
+}
+
+int LineEditor::read_byte() {
+#ifndef _WIN32
+    unsigned char byte = 0;
+    while (true) {
+        const ssize_t count = ::read(STDIN_FILENO, &byte, 1);
+        if (count == 1) {
+            return byte;
+        }
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        return -1;
+    }
+#else
+    return -1;
+#endif
+}
+
+void LineEditor::redraw() {
+    const std::string& text = buffer_.text();
+    out_ << '\r' << prompt_ << text << "\x1b[K";
+    const std::size_t tail = text.size() - buffer_.cursor();
+    if (tail > 0) {
+        out_ << "\x1b[" << tail << 'D';
+    }
+    out_.flush();
+}
+
+void LineEditor::load_history_entry(const std::string& entry) {
+    recall_tail_.clear();
+
+    const std::size_t newline = entry.find('\n');
+    if (newline == std::string::npos) {
+        buffer_.set_text(entry);
+        return;
+    }
+
+    buffer_.set_text(entry.substr(0, newline));
+    std::size_t start = newline + 1;
+    while (start <= entry.size()) {
+        const std::size_t end = entry.find('\n', start);
+        const std::size_t length = (end == std::string::npos ? entry.size() : end) - start;
+        recall_tail_.push_back(entry.substr(start, length));
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+}
+
+}  // namespace grepl
