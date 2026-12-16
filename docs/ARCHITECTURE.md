@@ -104,11 +104,10 @@ outlive the operation that created them.
 
 ## Input handling
 
-The REPL uses `std::getline` on the stream given to it. Input is complete when
-brackets are balanced (ignoring literals and comments), the last line does not
-end with `\` or an operator, and preprocessor lines are not continued. While
-input is incomplete the `... ` prompt is shown; an empty line forces
-submission.
+Input is complete when brackets are balanced (ignoring literals and comments),
+the last line does not end with `\` or an operator, and preprocessor lines are
+not continued. While input is incomplete the `... ` prompt is shown; an empty
+line forces submission.
 
 Commands are any line whose first non-space character is `:` while no input is
 pending. Ordinary lines are source code.
@@ -122,6 +121,45 @@ processes. When standard output is not an interactive terminal (a pipe or a
 log file) the command reports that clearing is unavailable instead of writing
 escape codes into the stream. Tests can pass any output stream; on POSIX only
 `std::cout` is checked against `isatty`.
+
+### Interactive line editing
+
+`LineEditor` (`src/repl/line_editor.*`) reads one physical line at a time. When
+stdin and stdout are the real `std::cin`/`std::cout` attached to a terminal it
+switches the terminal to a raw-ish mode (no canonical buffering, no echo, no
+signal keys), interprets key presses itself and repaints the line with ANSI
+sequences. `RawMode` is a scoped RAII object, so the original termios settings
+are restored on every exit path. Everywhere else — piped scripts, tests,
+unsupported platforms — it falls back to printing the prompt and calling
+`std::getline`, which keeps the REPL fully scriptable.
+
+Editing rules live in `LineBuffer`, a pure, unit-tested text buffer with a
+cursor: insertion at the cursor, Left/Right (UTF-8 aware), Home/End,
+Backspace/Delete, Ctrl+A/E/B/F, Ctrl+U/K/W. `LineEditor` maps terminal keys to
+those operations:
+
+| Key | Action |
+| --- | --- |
+| Up / Ctrl+P, Down / Ctrl+N | history navigation, restoring the unfinished draft |
+| Left/Right, Home/End, Ctrl+A/E/B/F | cursor movement |
+| Backspace, Delete, Ctrl+U, Ctrl+K, Ctrl+W | deletion |
+| Ctrl+L | clear the screen via `terminal::clear_screen` and redraw the current line |
+| Ctrl+C | cancel the current input |
+| Ctrl+D | delete forward, or end the session on an empty line |
+
+History belongs to the REPL, not the editor. The REPL stores whole logical
+submissions (possibly multiline), drops empty inputs and consecutive
+duplicates, and passes the list to `read_line`. When a recalled entry spans
+several physical lines, the editor puts its first line in the buffer and queues
+the remaining ones: each following `... ` continuation prompt is prefilled
+with the next physical line, so one Up press recalls the whole submission while
+still allowing per-line editing. Recalling keeps the current unfinished line as
+a draft until Down returns to the newest position.
+
+Known limits of the custom editor: cursor arithmetic assumes every byte is one
+terminal column, so editing is approximate on very long wrapped lines and with
+double-width characters; history is still in-memory only; Windows uses the
+plain fallback because there is no raw-mode implementation yet.
 
 ## Known limitations
 

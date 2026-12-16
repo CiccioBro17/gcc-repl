@@ -15,4 +15,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME clear_pty
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clear_pty.py
                    $<TARGET_FILE:gcc-repl>)
+  add_test(NAME line_editing_pty
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/line_editing_pty.py
+                   $<TARGET_FILE:gcc-repl>)
 endif()

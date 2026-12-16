@@ -41,7 +41,7 @@ void print_block(std::ostream& stream, const std::string& text) {
 }  // namespace
 
 Repl::Repl(std::istream& in, std::ostream& out, std::ostream& err)
-    : in_(in), out_(out), err_(err) {
+    : in_(in), out_(out), err_(err), editor_(in, out) {
     if (const auto language = default_language()) {
         select_language(language->spec->id, /*announce=*/false);
     }
@@ -60,35 +60,43 @@ int Repl::run() {
         err_ << "No usable language found. Use :languages to inspect your installation.\n";
     }
 
-    std::string line;
     std::string pending;
     while (true) {
-        out_ << (pending.empty() ? prompt() : std::string{"... "}) << std::flush;
-        if (!std::getline(in_, line)) {
+        const std::string current_prompt = pending.empty() ? prompt() : std::string{"... "};
+        const LineEditor::Read read = editor_.read_line(current_prompt, history_);
+
+        if (read.status == LineEditor::Read::Status::EndOfFile) {
             out_ << "\n";
             if (!pending.empty()) {
                 submit(pending);
             }
             break;
         }
-        const std::string trimmed = trim_copy(line);
+        if (read.status == LineEditor::Read::Status::Interrupted) {
+            pending.clear();
+            editor_.finish_submission();
+            continue;
+        }
+
+        const std::string trimmed = trim_copy(read.text);
 
         if (pending.empty()) {
             if (trimmed.empty()) {
                 continue;
             }
-            history_.push_back(trimmed);
             if (const auto command = parse_command(trimmed)) {
+                remember(trimmed);
                 if (!handle_command(*command)) {
                     break;
                 }
+                editor_.finish_submission();
                 continue;
             }
             if (current_session() == nullptr) {
                 err_ << "No language selected. Use :lang <id> to choose one.\n";
                 continue;
             }
-            pending = line;
+            pending = read.text;
         } else {
             if (trimmed.empty()) {
                 // A blank line forces the pending input to be submitted.
@@ -97,7 +105,7 @@ int Repl::run() {
                 continue;
             }
             pending += '\n';
-            pending += line;
+            pending += read.text;
         }
 
         if (!needs_continuation(pending)) {
@@ -108,10 +116,24 @@ int Repl::run() {
     return 0;
 }
 
+void Repl::remember(const std::string& entry) {
+    const std::string trimmed = trim_copy(entry);
+    if (trimmed.empty()) {
+        return;
+    }
+    if (!history_.empty() && history_.back() == trimmed) {
+        return;
+    }
+    history_.push_back(trimmed);
+}
+
 void Repl::submit(const std::string& text) {
+    remember(text);
+
     Session* session = current_session();
     if (session == nullptr) {
         err_ << "No language selected. Use :lang <id> to choose one.\n";
+        editor_.finish_submission();
         return;
     }
     const Session::Checkpoint checkpoint = session->checkpoint();
@@ -120,6 +142,7 @@ void Repl::submit(const std::string& text) {
         session->restore(checkpoint);
         err_ << "Submission discarded; the session source is unchanged.\n";
     }
+    editor_.finish_submission();
 }
 
 void Repl::show_help() const {
@@ -128,7 +151,25 @@ void Repl::show_help() const {
 
 void Repl::show_history() const {
     for (std::size_t i = 0; i < history_.size(); ++i) {
-        out_ << "  " << (i + 1) << "  " << history_[i] << '\n';
+        out_ << "  " << (i + 1) << "  ";
+        std::size_t start = 0;
+        bool first_line = true;
+        while (start <= history_[i].size()) {
+            const std::size_t end = history_[i].find('\n', start);
+            const std::size_t length =
+                (end == std::string::npos ? history_[i].size() : end) - start;
+            if (!first_line) {
+                out_ << "     ";
+            }
+            out_ << history_[i].substr(start, length);
+            if (end == std::string::npos) {
+                break;
+            }
+            out_ << '\n';
+            first_line = false;
+            start = end + 1;
+        }
+        out_ << '\n';
     }
 }
 

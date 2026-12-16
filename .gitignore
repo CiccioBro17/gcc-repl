@@ -22,3 +22,7 @@ Testing/
 *.exe
 *.out
 gcc-repl
+
+# Python bytecode (PTY test helpers)
+__pycache__/
+*.pyc
