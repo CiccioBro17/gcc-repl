@@ -11,6 +11,11 @@ enum class CommandKind {
     Help,
     Quit,
     History,
+    Languages,
+    Lang,
+    Clear,
+    Reset,
+    Status,
     Unknown,
 };
 

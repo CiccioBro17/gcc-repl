@@ -14,6 +14,8 @@ if(GCC_REPL_SANITIZE)
 endif()
 
 add_library(gcc_repl_core STATIC
+  src/languages/language.cpp
+  src/session/session.cpp
   src/repl/command.cpp
   src/repl/repl.cpp
 )

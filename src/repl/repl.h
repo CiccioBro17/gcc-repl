@@ -1,17 +1,22 @@
 #pragma once
 
 #include <iosfwd>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "languages/language.h"
 #include "repl/command.h"
+#include "session/session.h"
 
 namespace grepl {
 
 /// The interactive Read-Eval-Print Loop.
 ///
-/// Owns the input/output streams it was given (by reference) and all
-/// interactive state. One instance corresponds to one shell process.
+/// Owns all interactive state. One instance corresponds to one shell process.
+/// Every language gets its own Session, so switching languages never discards
+/// accumulated source.
 class Repl {
 public:
     Repl(std::istream& in, std::ostream& out, std::ostream& err);
@@ -23,12 +28,21 @@ private:
     std::string prompt() const;
     void show_help() const;
     void show_history() const;
-    /// Handle a REPL command. Returns false when the REPL should stop.
+    void show_languages() const;
+    void show_status() const;
     bool handle_command(const Command& command);
+
+    /// Create and select a session for the given language.
+    bool select_language(std::string_view id);
+
+    Session* current_session();
+    const Session* current_session() const;
 
     std::istream& in_;
     std::ostream& out_;
     std::ostream& err_;
+    std::map<std::string, Session> sessions_;
+    std::string current_language_;
     std::vector<std::string> history_;
 };
 

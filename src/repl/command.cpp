@@ -1,6 +1,5 @@
 #include "repl/command.h"
 
-#include <algorithm>
 #include <cctype>
 
 namespace grepl {
@@ -25,9 +24,8 @@ std::optional<Command> parse_command(std::string_view line) {
     }
 
     const std::size_t name_end = line.find_first_of(" \t");
-    const std::string_view name = line.substr(1, name_end == std::string_view::npos
-                                                     ? std::string_view::npos
-                                                     : name_end - 1);
+    const std::string_view name = line.substr(
+        1, name_end == std::string_view::npos ? std::string_view::npos : name_end - 1);
     const std::string_view rest =
         name_end == std::string_view::npos ? std::string_view{} : trim(line.substr(name_end));
 
@@ -40,6 +38,16 @@ std::optional<Command> parse_command(std::string_view line) {
         command.kind = CommandKind::Quit;
     } else if (name == "history") {
         command.kind = CommandKind::History;
+    } else if (name == "languages") {
+        command.kind = CommandKind::Languages;
+    } else if (name == "lang") {
+        command.kind = CommandKind::Lang;
+    } else if (name == "clear") {
+        command.kind = CommandKind::Clear;
+    } else if (name == "reset") {
+        command.kind = CommandKind::Reset;
+    } else if (name == "status") {
+        command.kind = CommandKind::Status;
     } else {
         command.kind = CommandKind::Unknown;
     }
@@ -51,6 +59,12 @@ std::string help_text() {
         "Commands:\n"
         "  :help              Show this help.\n"
         "  :quit, :exit       Leave the REPL.\n"
+        "  :languages         List known languages and their compilers.\n"
+        "  :lang <id>         Switch to a language (keeps its session).\n"
+        "  :lang              Show the current language.\n"
+        "  :status            Show the current session state.\n"
+        "  :reset             Discard the current session's source.\n"
+        "  :clear             Clear the terminal screen.\n"
         "  :history           Show input history.\n"
         "\n"
         "Any other input is treated as source code for the current language.\n";

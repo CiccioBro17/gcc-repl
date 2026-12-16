@@ -1,6 +1,8 @@
 #include "repl/repl.h"
 
+#include <algorithm>
 #include <iostream>
+#include <string_view>
 
 namespace grepl {
 namespace {
@@ -14,17 +16,34 @@ std::string trim_copy(const std::string& text) {
     return text.substr(first, last - first + 1);
 }
 
+const char* availability_label(const LanguageAvailability& language) {
+    if (!language.spec->implemented) {
+        return "not implemented";
+    }
+    return language.compiler_found() ? "ready" : "compiler not found";
+}
+
 }  // namespace
 
 Repl::Repl(std::istream& in, std::ostream& out, std::ostream& err)
-    : in_(in), out_(out), err_(err) {}
+    : in_(in), out_(out), err_(err) {
+    if (const auto language = default_language()) {
+        select_language(language->spec->id);
+    }
+}
 
 std::string Repl::prompt() const {
-    return "gcc-repl> ";
+    if (current_language_.empty()) {
+        return "gcc-repl> ";
+    }
+    return "gcc-repl[" + current_language_ + "]> ";
 }
 
 int Repl::run() {
     out_ << "gcc-repl 0.1.0 - type :help for commands, :quit to exit\n";
+    if (current_language_.empty()) {
+        err_ << "No usable language found. Use :languages to inspect your installation.\n";
+    }
 
     std::string line;
     while (true) {
@@ -47,7 +66,13 @@ int Repl::run() {
             continue;
         }
 
-        err_ << "No language selected. Use :lang <id> to choose one.\n";
+        Session* session = current_session();
+        if (session == nullptr) {
+            err_ << "No language selected. Use :lang <id> to choose one.\n";
+            continue;
+        }
+        session->append(trimmed);
+        err_ << "Source stored, but execution is not implemented yet.\n";
     }
     return 0;
 }
@@ -62,6 +87,84 @@ void Repl::show_history() const {
     }
 }
 
+void Repl::show_languages() const {
+    const auto languages = detect_languages();
+    std::size_t width = 0;
+    for (const LanguageAvailability& language : languages) {
+        width = std::max(width, language.spec->id.size());
+    }
+    out_ << "Languages:\n";
+    for (const LanguageAvailability& language : languages) {
+        out_ << "  [" << (language.usable() ? 'x' : ' ') << "] " << language.spec->id
+             << std::string(width - language.spec->id.size() + 2, ' ') << "("
+             << language.spec->name << ") via " << language.spec->compiler << ": "
+             << availability_label(language);
+        if (language.compiler_found()) {
+            out_ << " [" << language.compiler_path->string() << "]";
+        }
+        out_ << '\n';
+    }
+}
+
+void Repl::show_status() const {
+    const Session* session = current_session();
+    if (session == nullptr) {
+        out_ << "No language selected.\n";
+        return;
+    }
+    const LanguageSpec& spec = session->language();
+    const auto availability = describe_language(spec.id);
+    out_ << "Language:   " << spec.id << " (" << spec.name << ")\n";
+    out_ << "Compiler:   " << spec.compiler << " ("
+         << (availability && availability->compiler_found()
+                 ? availability->compiler_path->string()
+                 : std::string{"not found"})
+         << ")\n";
+    out_ << "Session:    " << session->submissions() << " submission(s), "
+         << session->body_lines() << " statement line(s), " << session->prologue_lines()
+         << " prologue line(s)\n";
+}
+
+bool Repl::select_language(std::string_view id) {
+    const auto availability = describe_language(id);
+    if (!availability) {
+        err_ << "Unknown language: " << id << ". Use :languages to list them.\n";
+        return false;
+    }
+    if (!availability->spec->implemented) {
+        err_ << availability->spec->name << " (" << availability->spec->id
+             << ") is known but not implemented yet.\n";
+        return false;
+    }
+    if (!availability->compiler_found()) {
+        err_ << "Compiler '" << availability->spec->compiler << "' for "
+             << availability->spec->name << " was not found in PATH.\n";
+        return false;
+    }
+
+    const bool is_new = !sessions_.contains(availability->spec->id);
+    if (is_new) {
+        sessions_.try_emplace(availability->spec->id, *availability->spec);
+    }
+    current_language_ = availability->spec->id;
+
+    if (is_new) {
+        out_ << "Language set to " << availability->spec->name << " ("
+             << availability->spec->compiler << ").\n";
+    }
+    return true;
+}
+
+Session* Repl::current_session() {
+    const auto it = sessions_.find(current_language_);
+    return it == sessions_.end() ? nullptr : &it->second;
+}
+
+const Session* Repl::current_session() const {
+    const auto it = sessions_.find(current_language_);
+    return it == sessions_.end() ? nullptr : &it->second;
+}
+
 bool Repl::handle_command(const Command& command) {
     switch (command.kind) {
         case CommandKind::Help:
@@ -71,6 +174,36 @@ bool Repl::handle_command(const Command& command) {
             return false;
         case CommandKind::History:
             show_history();
+            return true;
+        case CommandKind::Languages:
+            show_languages();
+            return true;
+        case CommandKind::Lang:
+            if (command.argument.empty()) {
+                if (current_language_.empty()) {
+                    out_ << "No language selected.\n";
+                } else {
+                    out_ << current_language_ << '\n';
+                }
+                return true;
+            }
+            select_language(command.argument);
+            return true;
+        case CommandKind::Clear:
+            out_ << "\x1b[2J\x1b[H";
+            return true;
+        case CommandKind::Reset: {
+            Session* session = current_session();
+            if (session == nullptr) {
+                err_ << "No language selected.\n";
+                return true;
+            }
+            session->reset();
+            out_ << "Session reset.\n";
+            return true;
+        }
+        case CommandKind::Status:
+            show_status();
             return true;
         case CommandKind::Unknown:
             break;
