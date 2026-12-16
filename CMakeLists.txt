@@ -16,6 +16,7 @@ endif()
 add_library(gcc_repl_core STATIC
   src/util/process.cpp
   src/util/temp_dir.cpp
+  src/util/terminal.cpp
   src/languages/language.cpp
   src/compiler/compiler.cpp
   src/session/session.cpp
