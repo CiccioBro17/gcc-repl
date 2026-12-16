@@ -4,6 +4,9 @@
 #include <iostream>
 #include <string_view>
 
+#include "compiler/compiler.h"
+#include "util/temp_dir.h"
+
 namespace grepl {
 namespace {
 
@@ -23,12 +26,22 @@ const char* availability_label(const LanguageAvailability& language) {
     return language.compiler_found() ? "ready" : "compiler not found";
 }
 
+void print_block(std::ostream& stream, const std::string& text) {
+    if (text.empty()) {
+        return;
+    }
+    stream << text;
+    if (text.back() != '\n') {
+        stream << '\n';
+    }
+}
+
 }  // namespace
 
 Repl::Repl(std::istream& in, std::ostream& out, std::ostream& err)
     : in_(in), out_(out), err_(err) {
     if (const auto language = default_language()) {
-        select_language(language->spec->id);
+        select_language(language->spec->id, /*announce=*/false);
     }
 }
 
@@ -71,8 +84,12 @@ int Repl::run() {
             err_ << "No language selected. Use :lang <id> to choose one.\n";
             continue;
         }
+        const Session::Checkpoint checkpoint = session->checkpoint();
         session->append(trimmed);
-        err_ << "Source stored, but execution is not implemented yet.\n";
+        if (!run_session(/*execute=*/true)) {
+            session->restore(checkpoint);
+            err_ << "Submission discarded; the session source is unchanged.\n";
+        }
     }
     return 0;
 }
@@ -125,7 +142,7 @@ void Repl::show_status() const {
          << " prologue line(s)\n";
 }
 
-bool Repl::select_language(std::string_view id) {
+bool Repl::select_language(std::string_view id, bool announce) {
     const auto availability = describe_language(id);
     if (!availability) {
         err_ << "Unknown language: " << id << ". Use :languages to list them.\n";
@@ -148,9 +165,14 @@ bool Repl::select_language(std::string_view id) {
     }
     current_language_ = availability->spec->id;
 
-    if (is_new) {
-        out_ << "Language set to " << availability->spec->name << " ("
-             << availability->spec->compiler << ").\n";
+    if (announce) {
+        if (is_new) {
+            out_ << "Language set to " << availability->spec->name << " ("
+                 << availability->spec->compiler << ").\n";
+        } else {
+            out_ << "Switched to " << availability->spec->name << " (existing session: "
+                 << sessions_.at(current_language_).submissions() << " submission(s)).\n";
+        }
     }
     return true;
 }
@@ -163,6 +185,65 @@ Session* Repl::current_session() {
 const Session* Repl::current_session() const {
     const auto it = sessions_.find(current_language_);
     return it == sessions_.end() ? nullptr : &it->second;
+}
+
+bool Repl::run_session(bool execute) {
+    Session* session = current_session();
+    if (session == nullptr) {
+        err_ << "No language selected. Use :lang <id> to choose one.\n";
+        return false;
+    }
+    if (session->empty()) {
+        err_ << "Nothing to " << (execute ? "run" : "compile")
+             << ": the session is empty. Enter some source code first.\n";
+        return false;
+    }
+
+    const LanguageSpec& spec = session->language();
+    const auto availability = describe_language(spec.id);
+    if (!availability || !availability->compiler_found()) {
+        err_ << "Compiler '" << spec.compiler << "' for " << spec.name
+             << " was not found in PATH.\n";
+        return false;
+    }
+
+    std::string directory_error;
+    auto temp_dir = TempDir::create(directory_error);
+    if (!temp_dir) {
+        err_ << directory_error << '\n';
+        return false;
+    }
+
+    const CompileOutcome compiled = compile_source(spec, *availability->compiler_path,
+                                                   temp_dir->path(), session->build_program());
+    if (!compiled.diagnostics.empty()) {
+        err_ << compiled.diagnostics << '\n';
+    }
+    if (!compiled.success) {
+        if (!compiled.infrastructure_error.empty()) {
+            err_ << "Compilation error: " << compiled.infrastructure_error << '\n';
+        }
+        err_ << "Compilation failed.\n";
+        return false;
+    }
+    if (!execute) {
+        out_ << "Compilation succeeded.\n";
+        return true;
+    }
+
+    const RunOutcome ran = run_binary(compiled.executable_path, temp_dir->path());
+    if (!ran.started) {
+        err_ << "Execution failed: " << ran.error << '\n';
+        return true;
+    }
+    print_block(out_, ran.standard_output);
+    print_block(err_, ran.standard_error);
+    if (ran.timed_out) {
+        err_ << "[execution timed out]\n";
+    } else if (ran.exit_code != 0) {
+        err_ << "[process exited with status " << ran.exit_code << "]\n";
+    }
+    return true;
 }
 
 bool Repl::handle_command(const Command& command) {
@@ -188,6 +269,12 @@ bool Repl::handle_command(const Command& command) {
                 return true;
             }
             select_language(command.argument);
+            return true;
+        case CommandKind::Compile:
+            run_session(/*execute=*/false);
+            return true;
+        case CommandKind::Run:
+            run_session(/*execute=*/true);
             return true;
         case CommandKind::Clear:
             out_ << "\x1b[2J\x1b[H";

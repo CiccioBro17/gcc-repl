@@ -42,6 +42,10 @@ std::optional<Command> parse_command(std::string_view line) {
         command.kind = CommandKind::Languages;
     } else if (name == "lang") {
         command.kind = CommandKind::Lang;
+    } else if (name == "compile") {
+        command.kind = CommandKind::Compile;
+    } else if (name == "run") {
+        command.kind = CommandKind::Run;
     } else if (name == "clear") {
         command.kind = CommandKind::Clear;
     } else if (name == "reset") {
@@ -62,6 +66,8 @@ std::string help_text() {
         "  :languages         List known languages and their compilers.\n"
         "  :lang <id>         Switch to a language (keeps its session).\n"
         "  :lang              Show the current language.\n"
+        "  :run               Compile and run the current session (no new code).\n"
+        "  :compile           Compile the current session without running it.\n"
         "  :status            Show the current session state.\n"
         "  :reset             Discard the current session's source.\n"
         "  :clear             Clear the terminal screen.\n"

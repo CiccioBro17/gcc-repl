@@ -22,6 +22,15 @@ public:
     /// Append one logical submission (possibly multiline).
     void append(const std::string& text);
 
+    /// Snapshot of the source buffers, used to roll back a failed submission.
+    struct Checkpoint {
+        std::size_t prologue_size = 0;
+        std::size_t body_size = 0;
+        std::size_t submissions = 0;
+    };
+    Checkpoint checkpoint() const noexcept;
+    void restore(const Checkpoint& checkpoint) noexcept;
+
     /// Drop all accumulated source and submission statistics.
     void reset();
 

@@ -52,6 +52,16 @@ void Session::reset() {
     submissions_ = 0;
 }
 
+Session::Checkpoint Session::checkpoint() const noexcept {
+    return Checkpoint{prologue_.size(), body_.size(), submissions_};
+}
+
+void Session::restore(const Checkpoint& checkpoint) noexcept {
+    prologue_.resize(checkpoint.prologue_size);
+    body_.resize(checkpoint.body_size);
+    submissions_ = checkpoint.submissions;
+}
+
 std::size_t Session::prologue_lines() const noexcept {
     return count_lines(prologue_);
 }

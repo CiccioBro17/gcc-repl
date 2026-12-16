@@ -13,6 +13,8 @@ enum class CommandKind {
     History,
     Languages,
     Lang,
+    Compile,
+    Run,
     Clear,
     Reset,
     Status,

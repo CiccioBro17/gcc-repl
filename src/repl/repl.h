@@ -33,7 +33,11 @@ private:
     bool handle_command(const Command& command);
 
     /// Create and select a session for the given language.
-    bool select_language(std::string_view id);
+    bool select_language(std::string_view id, bool announce = true);
+
+    /// Compile the current session's program, optionally executing it.
+    /// Returns true when compilation succeeded.
+    bool run_session(bool execute);
 
     Session* current_session();
     const Session* current_session() const;
