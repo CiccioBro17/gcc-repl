@@ -9,3 +9,10 @@ if(BASH_EXECUTABLE)
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.sh
                    $<TARGET_FILE:gcc-repl>)
 endif()
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME clear_pty
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clear_pty.py
+                   $<TARGET_FILE:gcc-repl>)
+endif()

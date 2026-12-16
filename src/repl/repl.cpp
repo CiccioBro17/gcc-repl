@@ -7,6 +7,7 @@
 #include "compiler/compiler.h"
 #include "repl/input.h"
 #include "util/temp_dir.h"
+#include "util/terminal.h"
 
 namespace grepl {
 namespace {
@@ -303,9 +304,16 @@ bool Repl::handle_command(const Command& command) {
         case CommandKind::Run:
             run_session(/*execute=*/true);
             return true;
-        case CommandKind::Clear:
-            out_ << "\x1b[2J\x1b[H";
+        case CommandKind::Clear: {
+            const terminal::ClearResult result = terminal::clear_screen(out_);
+            if (result == terminal::ClearResult::Unsupported) {
+                err_ << "Screen clearing is not available: standard output is not an "
+                        "interactive terminal.\n";
+            } else if (result == terminal::ClearResult::Failed) {
+                err_ << "Failed to clear the screen.\n";
+            }
             return true;
+        }
         case CommandKind::Reset: {
             Session* session = current_session();
             if (session == nullptr) {

@@ -113,6 +113,16 @@ submission.
 Commands are any line whose first non-space character is `:` while no input is
 pending. Ordinary lines are source code.
 
+## Screen clearing
+
+`:clear` is display-only. `terminal::clear_screen` emits the ANSI clear
+sequence (`ESC[2J` followed by `ESC[H`), or uses the Windows console API when
+available, and never touches sessions, language selection, history or running
+processes. When standard output is not an interactive terminal (a pipe or a
+log file) the command reports that clearing is unavailable instead of writing
+escape codes into the stream. Tests can pass any output stream; on POSIX only
+`std::cout` is checked against `isatty`.
+
 ## Known limitations
 
 * Only C and C++ have backends. Other frontends are catalogued and detected

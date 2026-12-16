@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "session/session.h"
 #include "util/process.h"
 #include "util/temp_dir.h"
+#include "util/terminal.h"
 
 namespace {
 
@@ -255,6 +257,13 @@ void test_process_runner() {
     }
 }
 
+void test_terminal_clear() {
+    std::ostringstream stream;
+    const auto result = grepl::terminal::clear_screen(stream);
+    CHECK(result == grepl::terminal::ClearResult::Cleared);
+    CHECK(stream.str() == "\x1b[2J\x1b[H");
+}
+
 void test_c_compile_and_execute() {
     const auto compiler = grepl::find_executable("gcc");
     if (!compiler) {
@@ -360,6 +369,7 @@ int main() {
     test_language_catalog();
     test_temp_dir_lifecycle();
     test_process_runner();
+    test_terminal_clear();
     test_c_compile_and_execute();
     test_cpp_compile_and_execute();
 
