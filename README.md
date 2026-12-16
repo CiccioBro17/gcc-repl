@@ -115,7 +115,8 @@ limitations.
 
 The foundation, command system, C and C++ backends, per-language sessions,
 multiline input, error handling, `:clear`, interactive line editing, and tests
-are merged into `main`. Planned next work includes syntax highlighting,
-persistent history, display-width-aware terminal rendering, interactive
-program stdin, and additional language backends. See
-[`ROADMAP.md`](ROADMAP.md) for the full, continuously updated plan.
+are merged into `main`. Syntax highlighting is implemented on PR #4 and
+awaiting merge; planned next work includes persistent history,
+display-width-aware terminal rendering, interactive program stdin, and
+additional language backends. See [`ROADMAP.md`](ROADMAP.md) for the full,
+continuously updated plan.

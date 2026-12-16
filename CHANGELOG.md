@@ -6,6 +6,12 @@ tagged release.
 
 ## Unreleased
 
+### Feature branch, awaiting merge
+
+- **Syntax highlighting (PR #4, `feature/syntax-highlighting`):** pure
+  per-line C/C++ tokenizer, ANSI colored redraws in `LineEditor`, disabled for
+  non-TTY/`TERM=dumb`/`NO_COLOR`, unit and `highlighting_pty` tests.
+
 ### Documentation
 
 - Added `ROADMAP.md` with feature identifiers, statuses, dependencies, and the
@@ -13,7 +19,8 @@ tagged release.
 - Added `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/DEVELOPMENT.md`,
   `docs/TESTING.md`, `docs/LANGUAGES.md`, `docs/EXECUTION-MODEL.md`,
   `docs/TERMINAL.md`, `docs/SECURITY.md`, and ADRs `0001`–`0004`.
-- Registered syntax highlighting (`TERM-010`) as the next terminal feature.
+- Registered syntax highlighting (`TERM-010`) as the next terminal feature
+  and tracked its implementation on PR #4.
 - Updated README status to reflect merged line editing and point to the new
   documentation.
 

@@ -54,7 +54,9 @@ unmerged branch is explicitly labelled as awaiting merge.
   and detected only.
 - The process layer is POSIX-only; Windows has no process execution or raw-mode
   line editing.
-- No syntax highlighting, configuration file, persistent history, or sandbox.
+- Syntax highlighting is implemented on feature branch `feature/syntax-highlighting`
+  (PR #4) but not yet merged. No configuration file, persistent history, or
+  sandbox exists.
 
 ### Open Pull Requests
 
@@ -90,7 +92,7 @@ None at the time of the audit. PR #1 and PR #2 are merged.
 | TERM-007 | Terminal resize handling | Not started | P2 | Handle `SIGWINCH`/redraw on resize | TERM-006 | — | — | — | — |
 | TERM-008 | Windows terminal line editing | Not started | P3 | Raw console editing or portable terminal backend | TERM-001 | — | — | — | Currently plain fallback |
 | TERM-009 | Non-interactive fallback hardening | Completed and verified | P1 | Piped input uses plain prompt/getline | — | `src/repl/line_editor.cpp` | integration | #2 | None known |
-| TERM-010 | Syntax highlighting | Not started (planned next) | P1 | Tokenize C/C++ input and render ANSI colors during interactive redraws | TERM-001, TERM-005 | — | — | — | Per-line highlighting only initially; no cross-line comment/string state |
+| TERM-010 | Syntax highlighting | [~] In progress — implemented on feature branch, awaiting merge | P1 | Tokenize C/C++ input and render ANSI colors during interactive redraws | TERM-001 | `src/repl/highlighter.*`, `src/repl/line_editor.*` | unit, `highlighting_pty` | #4 | Per-line only; no cross-line comment/string state; display-width rendering still separate |
 
 ### Compiler infrastructure
 
@@ -220,8 +222,8 @@ state-corruption path remains.
 
 **Objective:** predictable interactive editing, history, and rendering.
 
-**Priority order:** syntax highlighting foundation is planned first after this
-audit (`TERM-010`), followed by persistent history (`TERM-003`), then
+**Priority order:** syntax highlighting (`TERM-010`) is implemented on PR #4
+and awaiting merge, followed by persistent history (`TERM-003`), then
 display-width-aware rendering (`TERM-005`/`TERM-006`/`TERM-007`).
 
 **Tasks**
@@ -229,13 +231,15 @@ display-width-aware rendering (`TERM-005`/`TERM-006`/`TERM-007`).
 - [x] Raw-mode line editor and key bindings (`TERM-001`).
 - [x] Logical history navigation, draft restore, multiline recall (`TERM-002`).
 - [x] Non-interactive fallback (`TERM-009`).
-- [ ] `TERM-010` Syntax highlighting:
+- [~] `TERM-010` Syntax highlighting — implemented on branch
+      `feature/syntax-highlighting`, PR #4, awaiting merge:
   - pure tokenizer module for C/C++ (keywords, types, literals, comments,
     preprocessor, numbers, punctuation);
-  - ANSI color spans during interactive redraw only; disabled for non-TTY and
-    when `NO_COLOR` is set;
-  - keep coloring out of `LineBuffer`;
-  - unit tests for token spans and PTY tests for colored rendering/editing.
+  - ANSI color spans during interactive redraw only; disabled for non-TTY,
+    `TERM=dumb`, and when `NO_COLOR` is set;
+  - coloring kept out of `LineBuffer`;
+  - unit tests for token spans and `highlighting_pty` tests for colored
+    rendering/editing.
 - [ ] `TERM-003` Persistent history:
   - per-user config directory (`$XDG_CONFIG_HOME/gcc-repl` or
     `~/.config/gcc-repl`, overridable for tests);
@@ -586,20 +590,27 @@ checklist.
 - **Milestone 4 — Documentation and roadmap (this PR):** complete doc set,
   ADRs, feature IDs, audited statuses, syntax highlighting registered as next
   terminal feature.
+- **In progress (not merged) — Syntax highlighting (PR #4,
+  `feature/syntax-highlighting`):** pure line lexer, ANSI rendering in the
+  interactive editor, `NO_COLOR`/`TERM=dumb`/non-TTY disabling, unit and PTY
+  tests passing on the branch. Awaiting review/merge.
 
 ---
 
 ## Next three recommended development tasks
 
-1. **TERM-010 Syntax highlighting** (`feature/syntax-highlighting`): pure
-   tokenizer + ANSI rendering in `LineEditor`, disabled when non-interactive
-   or `NO_COLOR`; unit and PTY tests. It is user-requested and self-contained.
-2. **TERM-003 Persistent history** (`feature/persistent-history`): per-user
+1. **TERM-003 Persistent history** (`feature/persistent-history`): per-user
    XDG config path, safe load/save, multiline round-trip, corruption handling,
    PTY test across two processes.
-3. **TERM-005/TERM-006 Terminal display-width rendering**
+2. **TERM-005/TERM-006 Terminal display-width rendering**
    (`feature/terminal-rendering`): separate code points from display columns,
    wrap-aware cursor placement, resize handling, PTY tests.
+3. **EXEC-002 Interactive program stdin** and the **EXEC-003 execution
+   semantics design document**, after evaluating the safest terminal-sharing
+   mode (default `:run` stays `/dev/null`).
+
+TERM-010 syntax highlighting is already implemented on PR #4 and awaits review
+before its status can move to Completed and verified.
 
 After those, evaluate **EXEC-002 interactive program stdin** and write the
 **EXEC-003 execution semantics design document** before attempting larger
