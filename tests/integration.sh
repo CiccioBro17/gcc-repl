@@ -185,6 +185,17 @@ fi
 out=$(printf ':status\nint x = 1;\n:history\n:quit\n' | repl)
 assert_contains "history shows commands" "$out" ":status"
 
+# --- :clear affects only the display ---------------------------------------
+if [ "$have_gcc" -eq 1 ]; then
+  out=$(printf ':clear\nint keep = 41;\nprintf("keep=%%d\\n", keep);\n:clear\n:status\n:history\n:quit\n' | repl)
+  assert_contains "clear keeps session source" "$out" "keep=41"
+  assert_contains "clear keeps language" "$out" "Language:   c (C)"
+  assert_contains "clear keeps submissions" "$out" "2 submission(s)"
+  assert_contains "clear keeps history" "$out" "int keep = 41;"
+  assert_contains "clear explains unsupported pipe" "$out" "not an interactive terminal"
+  assert_not_contains "clear writes no escapes when piped" "$out" "$(printf '\033')"
+fi
+
 # --- Temporary directory cleanup --------------------------------------------
 tests=$((tests + 1))
 leftovers=$(ls -A "$SANDBOX" 2>/dev/null | wc -l | tr -d ' ')
