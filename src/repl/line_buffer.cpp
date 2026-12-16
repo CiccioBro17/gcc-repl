@@ -77,6 +77,42 @@ bool LineBuffer::erase_after() {
     return true;
 }
 
+bool LineBuffer::move_word_left() {
+    if (cursor_ == 0) {
+        return false;
+    }
+    std::size_t position = cursor_;
+    while (position > 0 && is_space(text_[position - 1])) {
+        --position;
+    }
+    while (position > 0 && !is_space(text_[position - 1])) {
+        --position;
+    }
+    if (position == cursor_) {
+        return false;
+    }
+    cursor_ = position;
+    return true;
+}
+
+bool LineBuffer::move_word_right() {
+    if (cursor_ >= text_.size()) {
+        return false;
+    }
+    std::size_t position = cursor_;
+    while (position < text_.size() && !is_space(text_[position])) {
+        ++position;
+    }
+    while (position < text_.size() && is_space(text_[position])) {
+        ++position;
+    }
+    if (position == cursor_) {
+        return false;
+    }
+    cursor_ = position;
+    return true;
+}
+
 bool LineBuffer::erase_to_start() {
     if (cursor_ == 0) {
         return false;
@@ -107,6 +143,21 @@ bool LineBuffer::erase_word_before() {
     }
     text_.erase(start, cursor_ - start);
     cursor_ = start;
+    return true;
+}
+
+bool LineBuffer::erase_word_after() {
+    if (cursor_ >= text_.size()) {
+        return false;
+    }
+    std::size_t end = cursor_;
+    while (end < text_.size() && !is_space(text_[end])) {
+        ++end;
+    }
+    while (end < text_.size() && is_space(text_[end])) {
+        ++end;
+    }
+    text_.erase(cursor_, end - cursor_);
     return true;
 }
 
