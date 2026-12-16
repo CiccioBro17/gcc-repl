@@ -8,6 +8,7 @@
 
 #include "languages/language.h"
 #include "repl/command.h"
+#include "repl/line_editor.h"
 #include "session/session.h"
 
 namespace grepl {
@@ -36,6 +37,10 @@ private:
     /// A submission that fails to compile is rolled back.
     void submit(const std::string& text);
 
+    /// Add a logical entry to command history, skipping empty entries and
+    /// consecutive duplicates.
+    void remember(const std::string& entry);
+
     /// Create and select a session for the given language.
     bool select_language(std::string_view id, bool announce = true);
 
@@ -49,6 +54,7 @@ private:
     std::istream& in_;
     std::ostream& out_;
     std::ostream& err_;
+    LineEditor editor_;
     std::map<std::string, Session> sessions_;
     std::string current_language_;
     std::vector<std::string> history_;
