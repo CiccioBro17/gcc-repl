@@ -91,13 +91,31 @@ definitions go into a prologue, statements go into a generated `main()`. Each
 submission compiles the complete program in a private temporary directory with
 an argument vector (`fork`/`execvp`, no shell), runs it with a 5-second
 timeout, prints its output, and deletes the directory. See
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details and known
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`docs/EXECUTION-MODEL.md`](docs/EXECUTION-MODEL.md) for details and known
 limitations.
+
+## Documentation
+
+- [`ROADMAP.md`](ROADMAP.md) — development roadmap, feature IDs, statuses, and
+  next priorities.
+- [`CHANGELOG.md`](CHANGELOG.md) — chronological change history.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — workflow and contribution rules.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — source layout and design.
+- [`docs/EXECUTION-MODEL.md`](docs/EXECUTION-MODEL.md) — compile/run semantics
+  and alternatives.
+- [`docs/TERMINAL.md`](docs/TERMINAL.md) — line editing, history, rendering.
+- [`docs/LANGUAGES.md`](docs/LANGUAGES.md) — language support matrix.
+- [`docs/TESTING.md`](docs/TESTING.md) and
+  [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — tests and development setup.
+- [`docs/SECURITY.md`](docs/SECURITY.md) — explicit threat model (no sandbox).
+- [`docs/decisions/`](docs/decisions/) — architecture decision records.
 
 ## Project status
 
-Foundation, command system, C and C++ backends, per-language sessions,
-multiline input, error handling, and tests are in place. Next steps:
-additional language backends (Fortran first, since it fits the compile-and-run
-model), persistent history/line editing, and investigation of persistent
-execution and incremental compilation.
+The foundation, command system, C and C++ backends, per-language sessions,
+multiline input, error handling, `:clear`, interactive line editing, and tests
+are merged into `main`. Planned next work includes syntax highlighting,
+persistent history, display-width-aware terminal rendering, interactive
+program stdin, and additional language backends. See
+[`ROADMAP.md`](ROADMAP.md) for the full, continuously updated plan.

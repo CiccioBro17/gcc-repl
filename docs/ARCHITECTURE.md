@@ -13,6 +13,8 @@ src/
 ├── repl/
 │   ├── command.{h,cpp}      ':' command parser and help text
 │   ├── input.{h,cpp}        multiline continuation heuristic
+│   ├── line_buffer.{h,cpp}  pure text/cursor editing state (UTF-8 aware)
+│   ├── line_editor.{h,cpp}  raw-mode terminal reading and redrawing
 │   └── repl.{h,cpp}         the loop, sessions, commands, compile/run wiring
 ├── languages/
 │   └── language.{h,cpp}     language catalog and PATH-based compiler detection
@@ -22,6 +24,7 @@ src/
 │   └── compiler.{h,cpp}     source file generation, compiler invocation, execution
 └── util/
     ├── process.{h,cpp}      fork/execvp runner with redirects and timeout
+    ├── terminal.{h,cpp}     interactive screen clearing capability
     └── temp_dir.{h,cpp}     move-only RAII temporary directory
 ```
 
