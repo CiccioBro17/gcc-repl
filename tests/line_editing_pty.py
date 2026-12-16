@@ -35,6 +35,15 @@ CTRL_K = "\x0b"
 CTRL_L = "\x0c"
 CTRL_U = "\x15"
 CTRL_W = "\x17"
+CTRL_LEFT = "\x1b[1;5D"
+CTRL_RIGHT = "\x1b[1;5C"
+ALT_LEFT = "\x1b[1;3D"
+ALT_RIGHT = "\x1b[1;3C"
+ALT_B = "\x1bb"
+ALT_F = "\x1bf"
+ALT_D = "\x1bd"
+ALT_BACKSPACE = "\x1b\x7f"
+CTRL_DELETE = "\x1b[3;5~"
 
 
 def history_listing(text):
@@ -399,6 +408,102 @@ def test_multiline_history(term):
         raise AssertionError(f"multiline entry not formatted as one logical entry:\n{listing}")
 
 
+def test_word_navigation_and_deletion(term):
+    term.send("#include <stdio.h>\r")
+    term.wait_idle()
+
+    # Ctrl+W deletes the previous word.
+    term.send("int word_a = 999;")
+    term.send(CTRL_W)
+    term.read_until("int word_a = \x1b[K")
+    term.send("12;\r")
+    term.wait_idle()
+    term.send('printf("a=%d\\n", word_a);\r')
+    term.read_until(b"a=12\r\n")
+    term.read_until(PROMPT)
+
+    # Alt+Backspace also deletes the previous word.
+    term.send("int word_b = 777;")
+    term.send(ALT_BACKSPACE)
+    term.read_until("int word_b = \x1b[K")
+    term.send("7;\r")
+    term.wait_idle()
+    term.send('printf("b=%d\\n", word_b);\r')
+    term.read_until(b"b=7\r\n")
+    term.read_until(PROMPT)
+
+    # Ctrl+Left moves to the previous word, Alt+D deletes the next word.
+    term.send("int word_c = 123 + 456;")
+    term.send(CTRL_LEFT)
+    term.read_until("\x1b[4D")  # cursor before "456;"
+    term.send(ALT_D)
+    term.read_until("int word_c = 123 + \x1b[K")
+    term.send("1;\r")
+    term.wait_idle()
+    term.send('printf("c=%d\\n", word_c);\r')
+    term.read_until(b"c=124\r\n")
+    term.read_until(PROMPT)
+
+    # Ctrl+Delete deletes the next word, Ctrl+Right moves over words.
+    term.send("int word_d = 1 + 999;")
+    term.send(CTRL_LEFT)
+    term.read_until("\x1b[4D")  # cursor before "999;"
+    term.send(CTRL_DELETE)
+    term.read_until("int word_d = 1 + \x1b[K")
+    term.send("8;\r")
+    term.wait_idle()
+    term.send('printf("d=%d\\n", word_d);\r')
+    term.read_until(b"d=9\r\n")
+    term.read_until(PROMPT)
+
+    # Alt+B moves left by a word; Alt+F moves right again.
+    term.send("int word_e = 8;")
+    term.send(ALT_B)
+    term.read_until("\x1b[2D")  # cursor before "8;"
+    term.send("1")
+    term.read_until("int word_e = 18;")
+    term.send(ALT_B + ALT_F)
+    term.read_until("int word_e = 18;\x1b[K")
+    term.send("\r")
+    term.wait_idle()
+    term.send('printf("e=%d\\n", word_e);\r')
+    term.read_until(b"e=18\r\n")
+    term.read_until(PROMPT)
+
+    # Alt+Left and Alt+Right move by words as well.
+    term.send("int word_f = 2;")
+    term.send(ALT_LEFT)
+    term.read_until("\x1b[2D")  # cursor before "2;"
+    term.send("3")
+    term.read_until("int word_f = 32;")
+    term.send("\r")
+    term.wait_idle()
+    term.send('printf("f=%d\\n", word_f);\r')
+    term.read_until(b"f=32\r\n")
+    term.read_until(PROMPT)
+
+    term.send("int word_g = 111;")
+    term.send(HOME + ALT_RIGHT)
+    term.send("my_")
+    term.read_until("int my_word_g = 111;")
+    term.send("\r")
+    term.wait_idle()
+    term.send('printf("g=%d\\n", my_word_g);\r')
+    term.read_until(b"g=111\r\n")
+    term.read_until(PROMPT)
+
+    # Ctrl+Right moves to the next word start.
+    term.send("int word_h = 5;")
+    term.send(HOME + CTRL_RIGHT)
+    term.send("my_")
+    term.read_until("int my_word_h = 5;")
+    term.send("\r")
+    term.wait_idle()
+    term.send('printf("h=%d\\n", my_word_h);\r')
+    term.read_until(b"h=5\r\n")
+    term.read_until(PROMPT)
+
+
 TESTS = [
     test_history_navigation,
     test_draft_restoration,
@@ -407,6 +512,7 @@ TESTS = [
     test_ctrl_keys,
     test_ctrl_c_and_ctrl_d,
     test_multiline_history,
+    test_word_navigation_and_deletion,
 ]
 
 

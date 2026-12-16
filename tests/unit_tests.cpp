@@ -162,6 +162,58 @@ void test_line_buffer() {
     CHECK(buffer.empty());
     CHECK(!buffer.erase_word_before());
 
+    // Word navigation across whitespace-delimited words.
+    buffer.set_text("int x = 10 ;");
+    CHECK(buffer.move_word_left());
+    CHECK(buffer.cursor() == 11);  // before ';'
+    CHECK(buffer.move_word_left());
+    CHECK(buffer.cursor() == 8);   // before "10"
+    CHECK(buffer.move_word_left());
+    CHECK(buffer.cursor() == 6);   // before '='
+    CHECK(buffer.move_word_left());
+    CHECK(buffer.cursor() == 4);   // before 'x'
+    CHECK(buffer.move_word_left());
+    CHECK(buffer.cursor() == 0);   // before "int"
+    CHECK(!buffer.move_word_left());
+    CHECK(buffer.move_word_right());
+    CHECK(buffer.cursor() == 4);
+    CHECK(buffer.move_word_right());
+    CHECK(buffer.cursor() == 6);
+    CHECK(buffer.move_word_right());
+    CHECK(buffer.cursor() == 8);
+    CHECK(buffer.move_word_right());
+    CHECK(buffer.cursor() == 11);
+    CHECK(buffer.move_word_right());
+    CHECK(buffer.cursor() == 12);  // end of line after ';'
+    CHECK(!buffer.move_word_right());
+    // From whitespace, moving right reaches the next word start.
+    buffer.set_text("abc   def");
+    buffer.move_home();
+    CHECK(buffer.move_right());
+    CHECK(buffer.move_right());
+    CHECK(buffer.move_right());
+    CHECK(buffer.cursor() == 3);  // first space
+    CHECK(buffer.move_word_right());
+    CHECK(buffer.cursor() == 6);  // 'd'
+
+    // Delete next word with trailing whitespace.
+    buffer.set_text("int alpha beta = 1;");
+    buffer.move_home();
+    CHECK(buffer.erase_word_after());
+    CHECK(buffer.text() == "alpha beta = 1;");
+    CHECK(buffer.cursor() == 0);
+    CHECK(buffer.erase_word_after());
+    CHECK(buffer.text() == "beta = 1;");
+    buffer.move_end();
+    CHECK(!buffer.erase_word_after());
+    buffer.set_text("one two");
+    buffer.move_home();
+    for (int i = 0; i < 4; ++i) {
+        buffer.move_right();
+    }
+    CHECK(buffer.erase_word_after());
+    CHECK(buffer.text() == "one ");
+
     // UTF-8: one code point moves and deletes as one unit.
     buffer.set_text("a\xc3\xa8z");  // "aèz": 4 bytes
     CHECK(buffer.cursor() == 4);

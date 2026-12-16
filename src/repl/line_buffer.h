@@ -27,6 +27,10 @@ public:
 
     bool move_left();
     bool move_right();
+    /// Move to the start of the previous whitespace-delimited word.
+    bool move_word_left();
+    /// Move to the start of the next whitespace-delimited word (or the end).
+    bool move_word_right();
     void move_home() noexcept { cursor_ = 0; }
     void move_end() noexcept { cursor_ = text_.size(); }
 
@@ -38,8 +42,12 @@ public:
     bool erase_to_start();
     /// Delete everything after the cursor.
     bool erase_to_end();
-    /// Delete the word (non-whitespace run) before the cursor.
+    /// Delete the word (non-whitespace run) before the cursor, including
+    /// whitespace between it and the cursor.
     bool erase_word_before();
+    /// Delete the word after the cursor, including whitespace between the
+    /// cursor and the word and trailing whitespace after the word.
+    bool erase_word_after();
 
 private:
     static bool is_continuation_byte(char c) noexcept;

@@ -251,39 +251,122 @@ LineEditor::Read LineEditor::read_interactive(const std::string& prompt,
                     redraw();
                 }
                 break;
-            case 27: {  // escape sequence
+            case 27: {  // escape sequence or Alt+key
                 const int second = read_byte();
                 if (second < 0) {
                     return {Read::Status::EndOfFile, {}};
                 }
+                if (second == 'b' || second == 'B') {  // Alt+B
+                    buffer_.move_word_left();
+                    redraw();
+                    break;
+                }
+                if (second == 'f' || second == 'F') {  // Alt+F
+                    buffer_.move_word_right();
+                    redraw();
+                    break;
+                }
+                if (second == 'd' || second == 'D') {  // Alt+D
+                    if (buffer_.erase_word_after()) {
+                        redraw();
+                    }
+                    break;
+                }
+                if (second == 8 || second == kKeyBackspace) {  // Alt+Backspace
+                    if (buffer_.erase_word_before()) {
+                        redraw();
+                    }
+                    break;
+                }
                 if (second != '[') {
                     break;
                 }
-                int third = read_byte();
-                if (third < 0) {
-                    return {Read::Status::EndOfFile, {}};
-                }
-                if (third >= '0' && third <= '9') {
-                    const int parameter = third;
-                    int final = read_byte();
-                    while (final >= 0 && (final < 0x40 || final > 0x7E)) {
-                        final = read_byte();
+
+                // Collect a CSI sequence: parameter bytes, then a final byte.
+                std::string parameters;
+                int final = -1;
+                while (true) {
+                    const int byte = read_byte();
+                    if (byte < 0) {
+                        return {Read::Status::EndOfFile, {}};
                     }
-                    if (final == '~') {
-                        if (parameter == '3') {
+                    if (byte >= 0x40 && byte <= 0x7E) {
+                        final = byte;
+                        break;
+                    }
+                    if (byte >= 0x30 && byte <= 0x3F) {
+                        parameters.push_back(static_cast<char>(byte));
+                    }
+                    // Intermediates (0x20-0x2F) are ignored.
+                }
+
+                // Parameters are semicolon-separated integers, e.g. "1;5".
+                int first_parameter = 0;
+                int second_parameter = 0;
+                bool has_first = false;
+                bool has_second = false;
+                std::size_t position = 0;
+                while (position < parameters.size()) {
+                    const std::size_t separator = parameters.find(';', position);
+                    const std::size_t length =
+                        (separator == std::string::npos ? parameters.size() : separator) -
+                        position;
+                    int value = 0;
+                    if (length > 0) {
+                        for (std::size_t i = 0; i < length; ++i) {
+                            const char digit = parameters[position + i];
+                            if (digit < '0' || digit > '9') {
+                                value = 0;
+                                break;
+                            }
+                            value = value * 10 + (digit - '0');
+                        }
+                    }
+                    if (!has_first) {
+                        first_parameter = value;
+                        has_first = true;
+                    } else if (!has_second) {
+                        second_parameter = value;
+                        has_second = true;
+                    }
+                    if (separator == std::string::npos) {
+                        break;
+                    }
+                    position = separator + 1;
+                }
+
+                // Modifier 3 = Alt, 5 = Ctrl. Some terminals encode Ctrl+Arrow
+                // as a single parameter (e.g. ESC[5D).
+                const bool single_parameter_is_modifier =
+                    has_first && !has_second && (final == 'C' || final == 'D');
+                const int modifier =
+                    has_second
+                        ? second_parameter
+                        : (single_parameter_is_modifier && first_parameter != 1
+                               ? first_parameter
+                               : 0);
+                const bool word_modifier = modifier == 3 || modifier == 5 || modifier == 7;
+
+                if (final == '~') {
+                    if (first_parameter == 3) {
+                        if (word_modifier) {
+                            if (buffer_.erase_word_after()) {
+                                redraw();
+                            }
+                        } else {
                             buffer_.erase_after();
                             redraw();
-                        } else if (parameter == '1' || parameter == '7') {
-                            buffer_.move_home();
-                            redraw();
-                        } else if (parameter == '4' || parameter == '8') {
-                            buffer_.move_end();
-                            redraw();
                         }
+                    } else if (first_parameter == 1 || first_parameter == 7) {
+                        buffer_.move_home();
+                        redraw();
+                    } else if (first_parameter == 4 || first_parameter == 8) {
+                        buffer_.move_end();
+                        redraw();
                     }
                     break;
                 }
-                switch (third) {
+                switch (final) {
                     case 'A':
                         recall_previous();
                         break;
@@ -291,11 +374,19 @@ LineEditor::Read LineEditor::read_interactive(const std::string& prompt,
                         recall_next();
                         break;
                     case 'C':
-                        buffer_.move_right();
+                        if (word_modifier) {
+                            buffer_.move_word_right();
+                        } else {
+                            buffer_.move_right();
+                        }
                         redraw();
                         break;
                     case 'D':
-                        buffer_.move_left();
+                        if (word_modifier) {
+                            buffer_.move_word_left();
+                        } else {
+                            buffer_.move_left();
+                        }
                         redraw();
                         break;
                     case 'H':
